@@ -281,6 +281,14 @@
     '@keyframes st-bob{to{transform:translateY(-3px) rotate(-2deg)}}',
     '.st-textwrap{flex:1;min-width:0}',
     '.st-text{margin:0;font-size:21px;line-height:1.45}',
+    '.st-crew{display:flex;flex-direction:column;gap:6px;margin-top:10px}',
+    '.st-crew[hidden]{display:none}',
+    '.st-say{display:flex;align-items:center;gap:8px;align-self:flex-start;background:rgba(255,255,255,.1);border:2px solid var(--line,rgba(255,255,255,.16));border-radius:18px 18px 18px 6px;padding:5px 12px 5px 6px;font-size:19px;line-height:1.3}',
+    '.st-say b{color:var(--gold,#ffd166);font-family:var(--display,"Baloo 2",system-ui,sans-serif);font-weight:800}',
+    '.st-face{flex:none;width:38px;height:38px;border-radius:50%;overflow:hidden;background:#3a3480;display:block}',
+    '.st-face svg,.st-face img{width:100%;height:100%;display:block}',
+    '.st-say.st-pop{animation:st-pop .45s ease-out}',
+    '@keyframes st-pop{0%{transform:scale(.8)}60%{transform:scale(1.06)}100%{transform:none}}',
     '.st-end{pointer-events:none;text-align:center;text-shadow:0 2px 0 rgba(13,11,46,.6),0 0 14px rgba(13,11,46,.8);font-family:var(--display,"Baloo 2",system-ui,sans-serif);font-weight:800;font-size:30px;color:var(--pink,#ff6fa8);line-height:1}',
     '.st-end[hidden]{display:none}',
     '.st-nav{display:flex;gap:10px}',
@@ -1275,15 +1283,16 @@
     if (active) active.close(true);
     if (!window.THREE) { if (typeof opts.onClose === 'function') setTimeout(opts.onClose, 0); return; }
     TMPC = new THREE.Color();
+    var DEF = STORIES[opts.story] || STORIES.solar, CH = DEF.chapters, H0 = window.GameHooks || {};
 
     var closed = false, raf = 0, timers = [];
-    var idx = Math.max(0, Math.min(CHAPTERS.length - 1, (opts.startAt | 0) || 0));
+    var idx = Math.max(0, Math.min(CH.length - 1, (opts.startAt | 0) || 0));
     var readOn = true, playing = false;
 
     /* ---- DOM ---- */
     var style = document.createElement('style'); style.textContent = CSS; document.head.appendChild(style);
-    var root = document.createElement('div'); root.className = 'st-root'; root.setAttribute('role', 'dialog'); root.setAttribute('aria-modal', 'true'); root.setAttribute('aria-label', 'The Story of Our Solar System');
-    var eraFlex = [0, 0, 0, 0]; CHAPTERS.forEach(function (c) { eraFlex[c.era]++; });
+    var root = document.createElement('div'); root.className = 'st-root'; root.setAttribute('role', 'dialog'); root.setAttribute('aria-modal', 'true'); root.setAttribute('aria-label', DEF.title);
+    var eraFlex = DEF.eras.map(function () { return 0; }); CH.forEach(function (c) { eraFlex[c.era]++; });
     root.innerHTML =
       '<canvas class="st-canvas" aria-hidden="true"></canvas>' +
       '<div class="st-ui">' +
@@ -1299,12 +1308,12 @@
         '</div>' +
         '<div class="st-bottom">' +
           '<div class="st-panel"><div class="st-leo"><canvas width="160" height="160" aria-hidden="true"></canvas><span>Leo</span></div>' +
-            '<div class="st-textwrap"><p class="st-text"></p></div></div>' +
-          '<div class="st-end" hidden>The End… for now!</div>' +
+            '<div class="st-textwrap"><p class="st-text"></p><div class="st-crew" hidden></div></div></div>' +
+          '<div class="st-end" hidden>' + DEF.endBanner + '</div>' +
           '<div class="st-nav"><button class="st-btn st-back" type="button">' + ICON.back + 'Back</button><button class="st-btn st-next" type="button"><span class="st-next-l">Next</span>' + ICON.next + '</button></div>' +
-          '<div class="st-tl"><div class="st-eras">' + ERAS.map(function (e, i) { return '<span style="flex:' + eraFlex[i] + ' 1 0">' + e + '</span>'; }).join('') + '</div>' +
+          '<div class="st-tl"><div class="st-eras">' + DEF.eras.map(function (e, i) { return '<span style="flex:' + eraFlex[i] + ' 1 0">' + e + '</span>'; }).join('') + '</div>' +
             '<div class="st-track"><div class="st-rail"></div><div class="st-fill"></div>' +
-            CHAPTERS.map(function (c, i) { return '<button class="st-dot" type="button" data-i="' + i + '" aria-label="' + (i + 1) + '. ' + c.title + ', ' + c.when + '"></button>'; }).join('') +
+            CH.map(function (c, i) { return '<button class="st-dot" type="button" data-i="' + i + '" aria-label="' + (i + 1) + '. ' + c.title + ', ' + c.when + '"></button>'; }).join('') +
             '</div></div>' +
         '</div>' +
       '</div>' +
@@ -1317,21 +1326,22 @@
     var dots = Array.prototype.slice.call(root.querySelectorAll('.st-dot')), fillEl = $('.st-fill'), eraEls = root.querySelectorAll('.st-eras span');
     var bottomEl = $('.st-bottom'), topEl = $('.st-top'), toastEl = $('.st-toast');
     // watching the whole story wins a big prize (once per player)
-    var PRIZE_LINE = ['leo', 'Well done, Commander! You watched the whole story of our Solar System. Here are fifteen stars, a Galaxy paint for your rocket, and best of all, you can now design your very own planet!'];
+    var PRIZE_LINE = ['leo', DEF.prize.line];
+    var crewEl = $('.st-crew');
     var watched = {}, rewarded = false, nagged = false;
     var prizeEl = document.createElement('div'); prizeEl.className = 'st-prize'; prizeEl.hidden = true;
-    prizeEl.innerHTML = '<div class="st-prize-card" role="dialog" aria-label="Prize"><div class="st-prize-big">🪐</div><h3>You watched the whole story!</h3><div class="st-prize-stars">+15 ⭐</div><p>You unlocked <b>Planet Maker</b>: design your very own planet and fly to it!</p><p>Plus a sparkly <b>Galaxy rocket paint</b>.</p><button type="button">Make my planet!</button></div>';
+    prizeEl.innerHTML = '<div class="st-prize-card" role="dialog" aria-label="Prize">' + DEF.prize.html + '<button type="button">' + DEF.prize.button + '</button></div>';
     root.appendChild(prizeEl);
-    prizeEl.querySelector('button').addEventListener('click', function () { prizeEl.hidden = true; close(); });
+    prizeEl.querySelector('button').addEventListener('click', function () { prizeEl.hidden = true; finish(); });
     function maybeReward() {
-      if (rewarded || closed || idx !== CHAPTERS.length - 1) return;
+      if (rewarded || closed || idx !== CH.length - 1) return;
       watched[idx] = true;
-      var seenN = 0; for (var wi = 0; wi < CHAPTERS.length; wi++) if (watched[wi]) seenN++;
-      var all = seenN >= CHAPTERS.length - 2; // a couple of quick taps are fine
+      var seenN = 0; for (var wi = 0; wi < CH.length; wi++) if (watched[wi]) seenN++;
+      var all = seenN >= CH.length - 2; // a couple of quick taps are fine
       if (!all) { if (!nagged) { nagged = true; toast('Watch every chapter to win the big prize!', 4000); } return; }
       rewarded = true;
       var H = window.GameHooks, ok = false;
-      try { ok = !!(H && H.storyComplete && H.storyComplete()); } catch (e) {}
+      try { ok = !!(H && H[DEF.prize.hook] && H[DEF.prize.hook]()); } catch (e) {}
       if (!ok) return;
       sfx('happy'); prizeEl.hidden = false;
       later(function () { if (!closed) speakLeo(fillName(PRIZE_LINE[1])); }, 700);
@@ -1342,7 +1352,7 @@
     var renderer;
     try { renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true }); }
     catch (e) { renderer = null; }
-    var scene = new THREE.Scene(); scene.background = new THREE.Color(CHAPTERS[idx].bg);
+    var scene = new THREE.Scene(); scene.background = new THREE.Color(CH[idx].bg);
     var camera = new THREE.PerspectiveCamera(50, 1, 0.1, 500);
     var amb = new THREE.AmbientLight(0x8a90c8, 0.62); scene.add(amb);
     var dirL = new THREE.DirectionalLight(0xfff2dd, 0.85); dirL.position.set(6, 6, 9); scene.add(dirL);
@@ -1379,7 +1389,7 @@
     BG.dirty(true); BG.mat.sizeAttenuation = true; scene.add(BG.obj);
 
     var slides = [];  // { i, inst, fade, target, t }
-    var camP = new THREE.Vector3().fromArray(CHAPTERS[idx].cam), camL = new THREE.Vector3().fromArray(CHAPTERS[idx].look);
+    var camP = new THREE.Vector3().fromArray(CH[idx].cam), camL = new THREE.Vector3().fromArray(CH[idx].look);
     var tgtP = new THREE.Vector3(), tgtL = new THREE.Vector3(), bgCol = new THREE.Color(), tmpV = new THREE.Vector3();
     var W = 1, H = 1, viewOff = 0, viewOffTarget = 0, fitTarget = 1, fitCur = 1;
 
@@ -1399,7 +1409,7 @@
     }
 
     function makeSlide(i) {
-      var inst = BUILD[CHAPTERS[i].scene](S);
+      var inst = (DEF.build && DEF.build[CH[i].scene] || BUILD[CH[i].scene])(S);
       var sl = { i: i, inst: inst, fade: 0, target: 1, t: 0 };
       applyFade(inst.group, 0); scene.add(inst.group);
       slides.push(sl); return sl;
@@ -1429,7 +1439,7 @@
     function scheduleAdvance(fromNarrationEnd) {
       clearAdv();
       if (!playing || closed) return;
-      if (idx >= CHAPTERS.length - 1) { setPlaying(false); return; }
+      if (idx >= CH.length - 1) { setPlaying(false); return; }
       var elapsed = performance.now() - chapterStart, wait;
       if (readOn && fromNarrationEnd && elapsed > 1500) wait = 2000;
       else wait = Math.max(readOn && narrDone ? 2000 : 3000, 12000 - elapsed);
@@ -1441,15 +1451,42 @@
       if (!readOn) { narrDone = true; scheduleAdvance(false); return; }
       later(function () {
         if (id !== narrId) return;
-        var c = CHAPTERS[idx];
-        var txt = fillName(c.text + (idx === CHAPTERS.length - 1 ? ' The End, for now!' : ''));
+        var c = CH[idx];
+        var txt = fillName(c.text + (idx === CH.length - 1 ? ' ' + DEF.endLine : ''));
         setTalking(true);
         speakLeo(txt).then(function () {
           if (closed || id !== narrId) return;
+          setTalking(false);
+          return crewTalk(c, id);
+        }).then(function () {
+          if (closed || id !== narrId) return;
           narrDone = true; setTalking(false); scheduleAdvance(true);
-          if (idx === CHAPTERS.length - 1) maybeReward();
+          if (idx === CH.length - 1) maybeReward();
         });
       }, 450);
+    }
+
+    /* ---- family lines (optional chapter.crew = [[who, text], ...]) ---- */
+    function crewLines(c) { return !c.crew ? [] : typeof c.crew[0] === 'string' ? [c.crew] : c.crew; }
+    function crewName(w) { try { return (H0.crewName && H0.crewName(w)) || w; } catch (e) { return w; } }
+    function crewFace(w) { try { return (H0.crewPortrait && H0.crewPortrait(w)) || ''; } catch (e) { return ''; } }
+    function renderCrew(c) {
+      var ls = crewLines(c); crewEl.hidden = !ls.length;
+      crewEl.innerHTML = ls.map(function (l, k) { return '<div class="st-say" data-k="' + k + '"><span class="st-face">' + crewFace(l[0]) + '</span><b>' + crewName(l[0]) + '</b> ' + fillName(l[1]) + '</div>'; }).join('');
+    }
+    function crewTalk(c, id) {
+      var ls = crewLines(c), p = Promise.resolve();
+      ls.forEach(function (l, k) {
+        p = p.then(function () {
+          if (closed || id !== narrId) return;
+          var el = crewEl.querySelector('[data-k="' + k + '"]'); if (el) { el.classList.remove('st-pop'); void el.offsetWidth; el.classList.add('st-pop'); }
+          return new Promise(function (r) { setTimeout(r, 250); }).then(function () {
+            if (closed || id !== narrId) return;
+            try { if (H0.crewSay) return Promise.resolve(H0.crewSay(l[0], l[1])).catch(function () {}); } catch (e) {}
+          });
+        });
+      });
+      return p;
     }
 
     /* ---- UI state ---- */
@@ -1462,30 +1499,30 @@
       if (!on) clearAdv();
     }
     function render() {
-      var c = CHAPTERS[idx], last = idx === CHAPTERS.length - 1;
-      kickEl.textContent = 'Chapter ' + (idx + 1) + ' of ' + CHAPTERS.length;
-      whenEl.textContent = c.when; titleEl.textContent = c.title; textEl.textContent = fillName(c.text);
+      var c = CH[idx], last = idx === CH.length - 1;
+      kickEl.textContent = 'Chapter ' + (idx + 1) + ' of ' + CH.length;
+      whenEl.textContent = c.when; titleEl.textContent = c.title; textEl.textContent = fillName(c.text); renderCrew(c);
       endEl.hidden = !last;
       [headEl, textEl.parentNode, endEl].forEach(function (el) { el.classList.remove('st-fade'); void el.offsetWidth; el.classList.add('st-fade'); });
       backBtn.disabled = idx === 0;
-      nextL.textContent = last ? 'Back to the rocket' : 'Next';
+      nextL.textContent = last ? DEF.finishLabel : 'Next';
       nextBtn.classList.toggle('st-finish', last);
       nextBtn.querySelector('svg').style.display = last ? 'none' : '';
       dots.forEach(function (d, i) { d.classList.toggle('st-cur', i === idx); d.classList.toggle('st-past', i < idx); if (i === idx) d.setAttribute('aria-current', 'step'); else d.removeAttribute('aria-current'); });
-      fillEl.style.width = ((idx + 0.5) / CHAPTERS.length * 100) + '%';
+      fillEl.style.width = ((idx + 0.5) / CH.length * 100) + '%';
       Array.prototype.forEach.call(eraEls, function (e, i) { e.classList.toggle('st-era-on', i === c.era); });
       $('.st-panel').scrollTop = 0;
       requestAnimationFrame(function () { if (!closed) measure(); });
     }
     function go(i, silent) {
       if (closed) return;
-      i = Math.max(0, Math.min(CHAPTERS.length - 1, i));
+      i = Math.max(0, Math.min(CH.length - 1, i));
       if (i === idx && !silent) return;
       if (performance.now() - chapterStart >= 3500) watched[idx] = true;
       idx = i; chapterStart = performance.now();
-      if (i === CHAPTERS.length - 1) { var lastCheck = function (n) { if (closed || idx !== CHAPTERS.length - 1 || rewarded) return; if (!readOn || narrDone || n >= 15) maybeReward(); else later(function () { lastCheck(n + 1); }, 2000); }; later(function () { lastCheck(0); }, 6000); }
+      if (i === CH.length - 1) { var lastCheck = function (n) { if (closed || idx !== CH.length - 1 || rewarded) return; if (!readOn || narrDone || n >= 15) maybeReward(); else later(function () { lastCheck(n + 1); }, 2000); }; later(function () { lastCheck(0); }, 6000); }
       setScene(i); render();
-      if (!silent) sfx(i === CHAPTERS.length - 1 ? 'happy' : 'whoosh');
+      if (!silent) sfx(i === CH.length - 1 ? 'happy' : 'whoosh');
       narrate();
     }
 
@@ -1503,7 +1540,7 @@
     canvas.addEventListener('webglcontextlost', onCtxLost);
     $('.st-close').addEventListener('click', function () { close(); });
     backBtn.addEventListener('click', function () { go(idx - 1); });
-    nextBtn.addEventListener('click', function () { if (idx === CHAPTERS.length - 1) { if (!rewarded && !nagged) { maybeReward(); if (rewarded) return; } close(); } else go(idx + 1); });
+    nextBtn.addEventListener('click', function () { if (idx === CH.length - 1) { if (!rewarded && !nagged) { maybeReward(); if (rewarded) return; } finish(); } else go(idx + 1); });
     dots.forEach(function (d) { d.addEventListener('click', function () { go(+d.getAttribute('data-i')); }); });
     readBtn.addEventListener('click', function () {
       readOn = !readOn; readBtn.setAttribute('aria-pressed', readOn ? 'true' : 'false');
@@ -1515,7 +1552,7 @@
       setPlaying(!playing);
       toast(playing ? 'Auto-play is on' : 'Auto-play is paused');
       if (playing) {
-        if (idx >= CHAPTERS.length - 1) { setPlaying(false); return; }
+        if (idx >= CH.length - 1) { setPlaying(false); return; }
         if (!readOn || narrDone) scheduleAdvance(readOn);
       }
     });
@@ -1526,7 +1563,7 @@
       if (closed) return;
       raf = requestAnimationFrame(frame);
       var dt = Math.min(0.05, Math.max(0, (now - lastT) / 1000)); lastT = now; T += dt;
-      var c = CHAPTERS[idx];
+      var c = CH[idx];
       // slides
       for (var k = slides.length - 1; k >= 0; k--) {
         var sl = slides[k];
@@ -1573,6 +1610,10 @@
       if (!silent && typeof opts.onClose === 'function') { try { opts.onClose(); } catch (e) {} }
     }
 
+    function finish() {
+      if (typeof opts.onFinish === 'function') { var f = opts.onFinish; close(true); try { f(); } catch (e) {} }
+      else close();
+    }
     active = { close: close };
     measure();
     chapterStart = performance.now();
@@ -1585,5 +1626,21 @@
     return { close: function () { close(); }, go: function (i) { go(i); } };
   }
 
-  window.Story = { open: open };
+  var STORIES = {
+    solar: { title: 'The Story of Our Solar System', chapters: CHAPTERS, eras: ERAS, endLine: 'The End, for now!', endBanner: 'The End… for now!',
+      finishLabel: 'Back to the rocket',
+      prize: { hook: 'storyComplete', button: 'Make my planet!',
+        line: 'Well done, Commander! You watched the whole story of our Solar System. Here are fifteen stars, a Galaxy paint for your rocket, and best of all, you can now design your very own planet!',
+        html: '<div class="st-prize-big">🪐</div><h3>You watched the whole story!</h3><div class="st-prize-stars">+15 ⭐</div><p>You unlocked <b>Planet Maker</b>: design your very own planet and fly to it!</p><p>Plus a sparkly <b>Galaxy rocket paint</b>.</p>' } }
+  };
+  window.Story = {
+    open: open,
+    // other files can add stories: register(id, { title, chapters, eras, build, endLine, endBanner, finishLabel, prize })
+    register: function (id, def) { STORIES[id] = def; },
+    get: function (id) { return STORIES[id] || null; },
+    kit: { rnd: rnd, gauss: gauss, clamp01: clamp01, ease: ease, easeOut: easeOut, backOut: backOut, pick: pick, wrapPi: wrapPi,
+      setCol: function (a, i, hex, mul) { if (!TMPC) TMPC = new THREE.Color(); setCol(a, i, hex, mul); }, canvasTex: canvasTex, circle: circle, ell: ell, rrect: rrect,
+      blobs: blobs, craters: craters, PAINT: PAINT, mkPoints: mkPoints, glow: glow, texSprite: texSprite, texPlane: texPlane,
+      gradientTex: gradientTex, backdrop: backdrop, planet: planet, makeSun: makeSun, orbitLine: orbitLine, BUILD: BUILD }
+  };
 })();

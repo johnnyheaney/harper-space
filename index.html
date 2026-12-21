@@ -123,6 +123,15 @@ body.chase #frame { box-shadow: none; background: radial-gradient(ellipse at cen
 .label.far { font-size: 13px; color: var(--ink-soft); background: rgba(13,11,46,.5); }
 .label.big { font-size: 18px; }
 
+/* story picker */
+.storypick { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+.storycard { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; text-align: left; padding: 20px; min-height: 180px; border-radius: 24px; background: linear-gradient(160deg, #3a1f8a, #1c1250); border: 3px solid var(--line); }
+.storycard.moon { background: linear-gradient(160deg, #2b3a7a, #141038); border-color: rgba(255,242,192,.45); }
+.storycard:active { transform: scale(.98); }
+.storycard .sc-ic { font-size: 48px; line-height: 1; }
+.storycard b { font-family: var(--display); font-weight: 800; font-size: 24px; line-height: 1.1; }
+.storycard small { font-size: 17px; color: var(--ink-soft); line-height: 1.35; }
+.storycard em { font-style: normal; font-weight: 700; font-size: 15px; color: var(--gold); margin-top: auto; }
 /* overlays */
 .overlay { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; padding: 16px; background: rgba(8, 6, 30, .6); }
 .sheet { width: min(820px, 100%); max-height: calc(100% - 16px); overflow-y: auto; background: var(--panel-solid); border: 2px solid var(--line); border-radius: 28px; padding: 22px; display: flex; flex-direction: column; gap: 16px; }
@@ -407,6 +416,7 @@ body:has(#ridebar:not([hidden])) #card, body:has(#ridebar:not([hidden])) #cardmi
 <div id="ask" class="overlay" hidden></div>
 <div id="editor" class="overlay" hidden></div>
 <div id="settings" class="overlay" hidden></div>
+<div id="stories" class="overlay" hidden></div>
 
 <div id="start" class="overlay">
   <div class="start-box">
@@ -425,6 +435,7 @@ body:has(#ridebar:not([hidden])) #card, body:has(#ridebar:not([hidden])) #cardmi
 <script src="deepspace.js"></script>
 <script src="surface.js"></script>
 <script src="story.js"></script>
+<script src="moonstory.js"></script>
 <script src="games.js"></script>
 <script src="cabin.js"></script>
 <script src="home.js"></script>
