@@ -128,8 +128,8 @@ let save = { visited: {}, stars: {}, gameStars: {}, muted: false, view: "pov", c
 try { const s = JSON.parse(localStorage.getItem(KEY) || "null"); if (s) save = Object.assign(save, s); } catch (e) {}
 if (!save.voiceV3) { save.voice = ""; save.voiceV3 = true; } // move everyone onto the recorded natural voices once
 // Each player (Harper, Oda) has her own stamps, stars and rocket; the crew looks and settings are shared.
-const PROFILE_FIELDS = ["visited", "stars", "gameStars", "rocket", "view", "myPlanet"];
-const profileOf = () => ({ visited: save.visited, stars: save.stars, gameStars: save.gameStars || {}, rocket: save.rocket, view: save.view, myPlanet: save.myPlanet || null });
+const PROFILE_FIELDS = ["visited", "stars", "gameStars", "rocket", "view", "myPlanet", "mySystem"];
+const profileOf = () => ({ visited: save.visited, stars: save.stars, gameStars: save.gameStars || {}, rocket: save.rocket, view: save.view, myPlanet: save.myPlanet || null, mySystem: save.mySystem || null });
 if (!save.economyV4) { save.bonus = 0; save.gameStars = {}; save.economyV4 = true; } // arcade stars are now earned once per star level
 if (!save.profiles) save.profiles = {};
 if (!save.profiles.harper) save.profiles.harper = profileOf();
@@ -137,7 +137,7 @@ var cloud = null, cloudTimer = 0, cloudPhotos = "";
 function persist() { save.profiles[save.player || "harper"] = profileOf(); save.savedAt = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(save)); } catch (e) {} scheduleCloud(); }
 function loadProfile(id) {
   save.player = id; const pr = save.profiles[id] || {};
-  save.visited = pr.visited || {}; save.stars = pr.stars || {}; save.gameStars = pr.gameStars || {}; save.rocket = pr.rocket || null; save.view = pr.view || "pov"; save.myPlanet = pr.myPlanet || null;
+  save.visited = pr.visited || {}; save.stars = pr.stars || {}; save.gameStars = pr.gameStars || {}; save.rocket = pr.rocket || null; save.view = pr.view || "pov"; save.myPlanet = pr.myPlanet || null; save.mySystem = pr.mySystem || null;
 }
 loadProfile(save.player || "harper");
 const captainId = () => (save.player === "oda" ? "oda" : "harper");
@@ -1372,6 +1372,34 @@ function openPlanetMaker() {
       onClose: resume });
   } catch (e) { console.error(e); resume(); }
 }
+// Solar System Maker: a whole solar system of your own (every planet designed in the Planet Maker)
+function openSystemMaker() {
+  if (!window.SystemMaker || !window.PlanetMaker) return;
+  const resume = pauseFor(() => updatePassCount());
+  const PM = window.PlanetMaker, cap = crew[captainId()].name;
+  preloadVoice("system");
+  try {
+    window.SystemMaker.open({
+      system: save.mySystem || null, captainName: cap,
+      myPlanet: save.myPlanet ? PM.normalize(Object.assign({}, save.myPlanet, { maker: cap })) : null,
+      onChange: (s) => { save.mySystem = s; persist(); },
+      onStars: (n) => window.GameHooks.addStars(n, "your solar system", "mysystem"),
+      onVisit: (d, info, done) => {
+        if (!window.Surface) { done(); return; }
+        let landInfo; try { landInfo = PM.land(d); } catch (e) { done(); return; }
+        if (info.temp) landInfo.temp = info.temp;
+        stopSpeaking();
+        try {
+          window.Surface.open({ place: { id: "myplanet", name: d.name, land: landInfo }, character: astronautCanvas(captainId()), homeName: cap,
+            followers: CREW_IDS.filter((id) => id !== captainId()).map((id) => ({ canvas: astronautCanvas(id), dog: crew[id].type === "dog", scale: crew[id].type === "dog" ? 0.62 : crew[id].small ? 0.78 : crew[id].type === "adult" ? 1.15 : 1 })),
+            sunScale: Math.max(0.15, Math.min(6, info.starSize / Math.max(0.05, info.au))), onClose: done });
+          if (landInfo.note) setTimeout(() => say("leo", landInfo.note), 1400);
+        } catch (e) { console.error(e); done(); }
+      },
+      onClose: resume
+    });
+  } catch (e) { console.error(e); resume(); }
+}
 // Inside the rocket: beds, space food and the crew floating about
 function headCanvas(who) { const cv = document.createElement("canvas"); cv.width = cv.height = 128; const g = cv.getContext("2d"); g.scale(2, 2); drawShapes(g, shapesFor(who, { noBody: true })); return cv; }
 function crewCards() { return CREW_IDS.map((id) => ({ id, name: crew[id].name, dog: crew[id].type === "dog", small: !!crew[id].small, adult: crew[id].type === "adult", shirt: crew[id].shirt || crew[id].collar, head: headCanvas(id) })); }
@@ -1458,6 +1486,7 @@ $("#tMap").onclick = () => (state.mode === "map" ? leaveMap(false) : goToMap());
 $("#tView").onclick = () => { setView(save.view === "chase" ? "pov" : "chase"); toast(save.view === "chase" ? "Outside view: you can see your rocket!" : "Window view: looking out of the rocket"); };
 $("#tStory").onclick = openStory;
 $("#tGames").onclick = openGames;
+if ($("#tSystem")) $("#tSystem").onclick = openSystemMaker;
 $("#tCabin").onclick = openCabin;
 $("#tAsk").onclick = () => openAsk();
 $("#tRocket").onclick = openRocket;
@@ -1468,6 +1497,7 @@ $("#tSound").onclick = () => { save.muted = !save.muted; persist(); Sound.setMut
 $("#go").onclick = () => (state.mode === "map" ? leaveMap(false) : openSheet(null));
 if (!window.Story) $("#tStory").hidden = true;
 if (!window.Games) $("#tGames").hidden = true;
+if ($("#tSystem") && !(window.SystemMaker && window.PlanetMaker)) $("#tSystem").hidden = true;
 if (!window.Cabin) $("#tCabin").hidden = true;
 if (!window.RocketKit) $("#tRocket").hidden = true;
 
@@ -1667,7 +1697,7 @@ function mergeProfile(a, b) {
   a = a || {}; b = b || {};
   const gs = Object.assign({}, a.gameStars || {});
   Object.entries(b.gameStars || {}).forEach(([k, v]) => { gs[k] = Math.max(gs[k] || 0, v || 0); });
-  return { visited: Object.assign({}, a.visited, b.visited), stars: Object.assign({}, a.stars, b.stars), gameStars: gs, rocket: (b.rocket || a.rocket) || null, view: b.view || a.view || "pov", master: !!(a.master || b.master), myPlanet: b.myPlanet || a.myPlanet || null };
+  return { visited: Object.assign({}, a.visited, b.visited), stars: Object.assign({}, a.stars, b.stars), gameStars: gs, rocket: (b.rocket || a.rocket) || null, view: b.view || a.view || "pov", master: !!(a.master || b.master), myPlanet: b.myPlanet || a.myPlanet || null, mySystem: b.mySystem || a.mySystem || null };
 }
 function mergeSaves(local, remote) {
   // stars and stamps are never lost; looks and settings come from whichever was saved last
