@@ -1001,6 +1001,7 @@ function showCard() {
     (qn ? '<button class="btn quiz" id="cquiz">⭐ Quiz ' + qs + "/" + qn + "</button>" : "") +
     (p.id === "myplanet" ? '<button class="btn quiz" id="cdesign">🎨 ' + (save.myPlanet ? "Change my planet" : "Design my planet") + "</button>" : "") +
     landBtn + (p.id === "saturn" ? '<button class="btn land" id="cride">🪐 Ride the rings</button>' : "") +
+    (p.id === "moon" && window.Story && window.Story.get && window.Story.get("moon") ? '<button class="btn quiz" id="cmoonstory">📖 How the Moon was made</button>' : "") +
     (p.photo ? '<a class="btn" href="' + esc(p.photo) + '" target="_blank" rel="noopener">📷 Real photo</a>' : "") +
     '<button class="btn" id="cask">🧑‍🚀 Ask Leo</button></div>' +
     (moons.length ? '<div class="moons"><h3>Fly to a moon</h3><div class="chips">' + moons.map((m) => chip(P[m])).join("") + "</div></div>" : "") +
@@ -1015,6 +1016,7 @@ function showCard() {
   if ($("#cquiz")) $("#cquiz").onclick = () => openQuiz(p.quiz.map((_, k) => [p.id, k]), p.name + " quiz");
   if ($("#cland")) $("#cland").onclick = () => land(p);
   if ($("#cride")) $("#cride").onclick = startRide;
+  if ($("#cmoonstory")) $("#cmoonstory").onclick = openMoonStory;
   if ($("#cdesign")) $("#cdesign").onclick = openPlanetMaker;
   $("#cask").onclick = () => openAsk("Tell me something amazing about " + p.name + "!");
   card.querySelectorAll("[data-go]").forEach((b) => (b.onclick = () => openSheet(b.dataset.go)));
@@ -1062,7 +1064,7 @@ function closeOverlay(s) { const el = $(s); if (!el || el.hidden) return; el.hid
 /* =============== UI: big quiz =============== */
 let quiz = null;
 function openQuiz(items, title) {
-  items = items.filter(([pid, k]) => P[pid] && P[pid].quiz && P[pid].quiz[k]);
+  items = items.filter((it) => (Array.isArray(it) ? P[it[0]] && P[it[0]].quiz && P[it[0]].quiz[it[1]] : it && it.q));
   if (!items.length) { toast("No quiz questions here yet!"); return; }
   quiz = { items, title, i: 0, right: 0, tries: 0, done: false, gained: 0 };
   $("#quiz").hidden = false; renderQuiz();
@@ -1078,8 +1080,9 @@ function renderQuiz() {
     if (q.right === q.items.length) confetti(90);
     return;
   }
-  const [pid, k] = q.items[q.i], item = P[pid].quiz[k], opts = shuffle(item.a), letters = "ABCD";
-  el.innerHTML = '<div class="sheet" role="dialog" aria-label="Quiz"><div class="sheet-head"><span class="dot" style="' + dotStyle(P[pid]) + '"></span><h2>' + esc(q.title) + '</h2><button class="round" id="qread" aria-label="Read the question">🔊</button><button class="round" id="qclose" aria-label="Close">✕</button></div>' +
+  const qi = q.items[q.i], pid = Array.isArray(qi) ? qi[0] : qi.id, k = Array.isArray(qi) ? qi[1] : qi.k;
+  const item = Array.isArray(qi) ? P[pid].quiz[k] : qi.q, dotP = P[Array.isArray(qi) ? pid : qi.dot] || P.moon, opts = shuffle(item.a), letters = "ABCD";
+  el.innerHTML = '<div class="sheet" role="dialog" aria-label="Quiz"><div class="sheet-head"><span class="dot" style="' + dotStyle(dotP) + '"></span><h2>' + esc(q.title) + '</h2><button class="round" id="qread" aria-label="Read the question">🔊</button><button class="round" id="qclose" aria-label="Close">✕</button></div>' +
     '<div class="qprog">' + q.items.map((_, n) => "<i" + (n < q.i ? ' class="done"' : n === q.i ? ' class="now"' : "") + "></i>").join("") + "</div>" +
     '<p class="quiz-q">' + esc(fill(item.q)) + '</p><div class="answers">' + opts.map((o, n) => '<button class="answer" data-a="' + esc(o) + '"><i>' + letters[n] + "</i>" + esc(o) + "</button>").join("") + "</div>" +
     '<p class="quiz-msg" id="qmsg"></p><div class="quiz-foot"><button class="bigbtn" id="qnext" hidden>Next ›</button></div></div>';
@@ -1145,7 +1148,8 @@ function openPassport() {
     '<div class="score"><span>' + n + " of " + ORDER.length + ' stamps</span><span class="s">⭐ ' + starCount() + ' stars</span><button class="bigbtn" id="pquiz">Big Space Quiz</button></div>' +
     '<div class="ultimate"><div class="ubar"><i style="width:' + Math.min(100, (starCount() / ULTIMATE) * 100).toFixed(1) + '%"></i></div><span>' + (isMaster() ? "👑 Master of the Universe! Everything is open." : "⭐ " + starCount() + " of " + ULTIMATE + " to become Master of the Universe and unlock the whole game") + "</span></div>" +
     '<p class="hint">Win a star by getting a quiz question right first time, and up to 3 stars in each Arcade game. The better the prize, the more stars it costs.</p>' +
-    '<div class="pass-group"><h3>Unlocks</h3><div class="unlocks">' + '<div class="unl' + (storyDone() ? " got" : "") + '"><span>🪐</span><b>Planet Maker, Galaxy rocket paint + 15 ⭐</b><em>' + (storyDone() ? "✓" : "📖 Watch the whole Story") + "</em></div>" + unlockList().map(([n, ic, label]) => '<div class="unl' + (isOpen(n) ? " got" : "") + '"><span>' + ic + "</span><b>" + esc(label) + "</b><em>" + (isOpen(n) ? "✓" : "🔒 " + n + " ⭐") + "</em></div>").join("") + "</div></div>" +
+    '<div class="pass-group"><h3>Unlocks</h3><div class="unlocks">' + '<div class="unl' + (storyDone() ? " got" : "") + '"><span>🪐</span><b>Planet Maker, Galaxy rocket paint + 15 ⭐</b><em>' + (storyDone() ? "✓" : "📖 Watch the whole Story") + "</em></div>" +
+    (window.Story && window.Story.get && window.Story.get("moon") ? '<div class="unl' + (save.gameStars.moonstory ? " got" : "") + '"><span>🌙</span><b>How the Moon Was Made: 3 ⭐ + Moon quiz</b><em>' + (save.gameStars.moonstory ? "✓" : "📖 Hear the Moon story") + "</em></div>" : "") + unlockList().map(([n, ic, label]) => '<div class="unl' + (isOpen(n) ? " got" : "") + '"><span>' + ic + "</span><b>" + esc(label) + "</b><em>" + (isOpen(n) ? "✓" : "🔒 " + n + " ⭐") + "</em></div>").join("") + "</div></div>" +
     groups.map(([t, g]) => '<div class="pass-group"><h3>' + t + '</h3><div class="pass-grid">' + ORDER.filter((id) => tabOf(id) === g).map((id) => { const p = P[id], qs = quizStarsFor(id), qn = (p.quiz || []).length;
       return '<div class="pass' + (save.visited[id] ? " got" : "") + '">' + (save.visited[id] ? '<span class="stamp">VISITED</span>' : "") + '<span class="dot" style="' + dotStyle(p) + '"></span>' + esc(p.name) + '<span class="star">' + (qs ? "⭐".repeat(qs) : "") + (qn && qs < qn ? '<span style="opacity:.35">' + "☆".repeat(qn - qs) + "</span>" : "") + "</span></div>"; }).join("") + "</div></div>").join("") + "</div>";
   $("#pclose").onclick = () => closeOverlay("#passport"); el.onclick = (e) => { if (e.target === el) closeOverlay("#passport"); };
@@ -1340,7 +1344,30 @@ function land(p) {
   const ll = GD.landLines; if (ll) { const pool = p.land.gas ? ll.gas : p.land.g < 0.2 ? ll.lowGravity : ll.rocky; if (pool && pool.length) { const l = pick(pool); setTimeout(() => say(l[0], l[1]), 1200); } }
 }
 let planetUnlockedNow = false;
-function openStory() { if (!window.Story) return; preloadVoice("story"); const resume = pauseFor(() => { if (planetUnlockedNow) { planetUnlockedNow = false; setTimeout(openPlanetMaker, 400); } }); try { window.Story.open({ onClose: resume }); } catch (e) { console.error(e); resume(); } }
+function openStory() {
+  if (!window.Story) return;
+  if (!window.Story.get || !window.Story.get("moon")) return openSolarStory();
+  const el = $("#stories"); el.hidden = false;
+  const moonDone = !!(save.gameStars && save.gameStars.moonstory);
+  el.innerHTML = '<div class="sheet" role="dialog" aria-label="Pick a story"><div class="sheet-head"><h2>📖 Pick a story</h2><button class="round" id="stclose" aria-label="Close">✕</button></div>' +
+    '<div class="storypick">' +
+    '<button class="storycard" id="stSolar"><span class="sc-ic">🌌</span><b>The Story of Our Solar System</b><small>From the Big Bang to today, in 15 chapters.</small><em>' + (storyDone() ? "✓ Watched" : "🏆 Unlocks Planet Maker + 15 ⭐") + "</em></button>" +
+    '<button class="storycard moon" id="stMoon"><span class="sc-ic">🌙</span><b>How the Moon Was Made</b><small>A giant crash, a ring of glowing rock and a baby Moon, in 13 chapters.</small><em>' + (moonDone ? "✓ Heard it · Moon quiz" : "✨ New! 3 ⭐ + a Moon quiz") + "</em></button>" +
+    "</div></div>";
+  $("#stclose").onclick = () => closeOverlay("#stories"); el.onclick = (e) => { if (e.target === el) closeOverlay("#stories"); };
+  $("#stSolar").onclick = () => { closeOverlay("#stories"); openSolarStory(); };
+  $("#stMoon").onclick = () => { closeOverlay("#stories"); openMoonStory(); };
+}
+function openMoonQuiz() {
+  const def = window.Story && window.Story.get && window.Story.get("moon"); if (!def || !def.quiz) return;
+  openQuiz(def.quiz.map((q, k) => ({ id: "moonstory", k, q, dot: "moon" })), "Moon story quiz");
+}
+function openMoonStory() {
+  if (!window.Story) return; preloadVoice("moonstory");
+  const resume = pauseFor(() => {});
+  try { window.Story.open({ story: "moon", onClose: resume, onFinish: () => { resume(); setTimeout(openMoonQuiz, 300); } }); } catch (e) { console.error(e); resume(); }
+}
+function openSolarStory() { if (!window.Story) return; preloadVoice("story"); const resume = pauseFor(() => { if (planetUnlockedNow) { planetUnlockedNow = false; setTimeout(openPlanetMaker, 400); } }); try { window.Story.open({ onClose: resume }); } catch (e) { console.error(e); resume(); } }
 /* =============== your own planet =============== */
 function refreshMyPlanet() {
   const p = P.myplanet, b = bodies.myplanet, PM = window.PlanetMaker; if (!p || !b) return;
@@ -1459,6 +1486,19 @@ window.GameHooks = {
     if (storyDone()) return false;
     save.gameStars.story = 15; persist(); updatePassCount(); confetti(160); checkMaster(); planetUnlockedNow = true; refreshMyPlanet();
     return true;
+  },
+  moonStoryComplete: () => {
+    if (save.gameStars.moonstory) return false;
+    save.gameStars.moonstory = 3; persist(); updatePassCount(); confetti(120); checkMaster();
+    return true;
+  },
+  // family lines inside stories: who is a role (harper, oda, dad, mum, joules, maggie)
+  crewName: (who) => nameOf(swapRole(who)),
+  crewPortrait: (who) => { try { return toSVG(shapesFor(swapRole(who))); } catch (e) { return ""; } },
+  crewSay: (who, text) => {
+    who = swapRole(who);
+    if (who === "joules" || who === "maggie") { sfx("bark"); return new Promise((r) => setTimeout(r, 700)); }
+    return save.crewVoices ? speak(fill(text), who) : Promise.resolve();
   },
   fill: (t) => fill(t),
   captainName: () => crew[captainId()].name,
