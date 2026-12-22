@@ -1020,13 +1020,50 @@
       hook('sfx', 'whoosh', 0.6);
       speak(STAR_LINES[STAR_IDS.indexOf(id)], { force: true });
     }
+    // Surprise replaces the whole system, so it needs 3 taps in a row, and can be undone for a little while.
+    var surpriseTaps = 0, surpriseTimer = 0, undoSys = null, undoTimer = 0;
+    function surpriseLabel(icon, text, armed) {
+      var b = $('[data-act="surprise"]'); if (!b) return;
+      b.querySelector('b').textContent = icon; b.querySelector('span').textContent = text;
+      b.style.outline = armed ? '4px solid #fff' : '';
+    }
+    function surpriseTap() {
+      if (undoSys) { undo(); return; }
+      surpriseTaps++;
+      clearTimeout(surpriseTimer);
+      if (surpriseTaps < 3) {
+        var left = 3 - surpriseTaps;
+        surpriseLabel('⚠️', 'Tap ' + left + ' more', true);
+        toast('Careful! This swaps your whole solar system for a new one. Tap ' + left + (left === 1 ? ' more time' : ' more times') + ' to do it.');
+        hook('sfx', 'blip');
+        surpriseTimer = setTimeout(function () { surpriseTaps = 0; if (!closed) surpriseLabel('🎲', 'Surprise!', false); }, 2500);
+        return;
+      }
+      surpriseTaps = 0;
+      surprise();
+    }
+    function undo() {
+      if (!undoSys) return;
+      var awarded = sys.awarded;
+      sys = undoSys; undoSys = null; clearTimeout(undoTimer);
+      sys.awarded = Math.max(sys.awarded, awarded);
+      sel = -1; changed(true); buildStar(); syncPlanets(); buildBelt(); buildComet(); renderInfo(); refreshUI();
+      cam.gDist = fitDist(); hook('sfx', 'whoosh', 0.6);
+      surpriseLabel('🎲', 'Surprise!', false);
+      toast('Phew! Your solar system is back.');
+    }
     function surprise() {
+      undoSys = JSON.parse(JSON.stringify(sys));
+      clearTimeout(undoTimer);
+      undoTimer = setTimeout(function () { undoSys = null; if (!closed) surpriseLabel('🎲', 'Surprise!', false); }, 30000);
       var awarded = sys.awarded;
       sys = surpriseSystem(captain, null);
       sys.awarded = awarded; // stars already won stay won
       sel = -1; changed(); buildStar(); syncPlanets(); buildBelt(); buildComet(); renderInfo(); refreshUI();
       cam.gDist = fitDist(); hook('sfx', 'happy');
       speak(pick(SURPRISE_LINES), { force: true });
+      surpriseLabel('↩️', 'Undo', false);
+      later(function () { toast('Oops? Tap Undo to get your old solar system back.'); }, 1500);
     }
     function toggle(k) {
       if (k === 'belt') { sys.belt.on = !sys.belt.on; changed(true); buildBelt(); if (sys.belt.on) speak(BELT_LINE, { once: true, force: true }); }
@@ -1061,7 +1098,7 @@
           return;
         case 'all': seeAll(); hook('sfx', 'whoosh', 0.5); return;
         case 'unsel': sel = -1; renderInfo(); refreshUI(); cam.gDist = fitDist(); return;
-        case 'surprise': surprise(); return;
+        case 'surprise': surpriseTap(); return;
         case 'add': addPlanet(); return;
         case 'in': move(i, -1); return;
         case 'out': move(i, 1); return;
@@ -1108,7 +1145,7 @@
       if (closed) return;
       closed = true;
       cancelAnimationFrame(raf);
-      clearTimeout(toastTimer); clearTimeout(sayTimer); clearTimeout(delTimer);
+      clearTimeout(toastTimer); clearTimeout(sayTimer); clearTimeout(delTimer); clearTimeout(surpriseTimer); clearTimeout(undoTimer);
       timers.forEach(clearTimeout); timers = [];
       root.removeEventListener('click', onClick);
       root.removeEventListener('input', onInput);
