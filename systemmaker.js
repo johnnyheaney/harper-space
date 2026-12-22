@@ -364,10 +364,12 @@
     if (S === STARS.twin) { draw(w * 0.34, h * 0.5, w * 0.16); draw(w * 0.68, h * 0.5, w * 0.13); }
     else draw(w / 2, h / 2, r);
   }
+  // The planet's looks, leaving out its names (renaming never needs a redraw).
+  function looksKey(d) { var o = {}; for (var k in d) if (k !== 'name' && k !== 'moonNames' && k !== 'maker') o[k] = d[k]; return JSON.stringify(o); }
   // A quick shaded ball made from the Planet Maker's paint.
   var ballCache = {};
   function ballIcon(cv, d) {
-    var key = JSON.stringify(d), c = cv.getContext('2d'), S = cv.width;
+    var key = looksKey(d), c = cv.getContext('2d'), S = cv.width;
     var tex = ballCache[key];
     if (!tex) {
       tex = document.createElement('canvas'); tex.width = 128; tex.height = 64;
@@ -512,7 +514,7 @@
       stage.appendChild(ng);
     }
     var cam = { theta: 0.5, phi: 1.02, dist: 40, tx: 0, ty: 0, tz: 0, gDist: 40, gPhi: 1.02, follow: 1, followSel: -1, fx: 0, fz: 0, off: 0 };
-    var compact = false, showFacts = false;
+    var compact = false, showFacts = false, naming = false;
     if (renderer) {
       scene = new T.Scene();
       camera = new T.PerspectiveCamera(45, 1, 0.1, 2000);
@@ -586,7 +588,7 @@
       return Math.min(s, 1.3 / outer);
     }
     function buildPlanet(p, i) {
-      var o = { slot: p.slot, key: JSON.stringify(p.d), a0: p.a0, ang: p.a0, r: slotR(p.slot), curR: slotR(p.slot) };
+      var o = { slot: p.slot, key: looksKey(p.d), a0: p.a0, ang: p.a0, r: slotR(p.slot), curR: slotR(p.slot) };
       var lbl = document.createElement('button'); lbl.className = 'sm-lbl'; lbl.setAttribute('data-pick', String(i)); lbl.textContent = p.d.name; labelsEl.appendChild(lbl);
       o.lbl = lbl;
       if (renderer) {
@@ -613,7 +615,7 @@
     function syncPlanets() {
       var next = [];
       sys.planets.forEach(function (p, i) {
-        var key = JSON.stringify(p.d), found = -1;
+        var key = looksKey(p.d), found = -1;
         for (var k = 0; k < objs.length; k++) if (objs[k] && objs[k].key === key) { found = k; break; }
         var o;
         if (found >= 0) { o = objs[found]; objs[found] = null; }
@@ -847,6 +849,7 @@
       }
     }
     function selectPlanet(i, fromTap) {
+      if (i !== sel) naming = false;
       sel = i;
       if (i >= 0) { cam.gDist = Math.max(5, Math.min(cam.gDist, 9 + planetScale(sys.planets[i].d) * 6)); hook('sfx', 'blip'); }
       renderInfo(); refreshUI();
@@ -861,9 +864,19 @@
       var w = WARMTH[warmth(sys, SLOTS[p.slot])], f = planetFacts(sys, p);
       var h = '<button class="sm-x" data-act="unsel" aria-label="Close">✕</button><h3>' + esc(p.d.name) + '</h3>';
       h += '<span class="sm-badge ' + w.cls + '">' + w.emoji + ' ' + w.label + '</span><span class="sm-badge">🗓️ ' + yearText(yearDays(sys, SLOTS[p.slot])) + ' a year</span>';
-      if (!compact || showFacts) h += '<ul>' + f.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul>';
+      if (naming) {
+        h += '<div class="sm-label" style="margin-top:8px">Planet name</div>';
+        h += '<input class="sm-namein sm-rn" data-rn="planet" type="text" maxlength="18" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done" aria-label="Planet name" value="' + esc(p.d.name) + '">';
+        if (p.d.moons) {
+          h += '<div class="sm-label">' + (p.d.moons === 1 ? 'Moon name' : 'Moon names') + '</div>';
+          for (var m = 0; m < p.d.moons; m++) h += '<input class="sm-namein sm-rn" data-rn="moon" data-m="' + m + '" type="text" maxlength="14" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done" aria-label="Moon ' + (m + 1) + ' name" value="' + esc(p.d.moonNames[m]) + '" style="margin-bottom:8px">';
+        } else h += '<p class="sm-tip">This planet has no moons yet. Add some with 🎨 Design!</p>';
+        h += '<div style="height:8px"></div>';
+      } else if (!compact || showFacts) h += '<ul>' + f.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul>';
       else h += '<div style="height:8px"></div>';
-      h += '<div class="sm-row"><button class="sm-btn sm-hot" data-act="design" data-i="' + sel + '">🎨 Design</button>';
+      h += '<div class="sm-row">' + (naming ? '<button class="sm-btn sm-hot" data-act="names">✅ Done naming</button>' :
+        '<button class="sm-btn sm-hot" data-act="design" data-i="' + sel + '">🎨 Design</button><button class="sm-btn" data-act="names">✏️ Names</button>');
+      if (naming) { h += '</div>'; infoEl.innerHTML = h; infoEl.hidden = false; return; }
       if (typeof opts.onVisit === 'function') h += '<button class="sm-btn" data-act="visit" data-i="' + sel + '">🚀 Land</button>';
       h += '<button class="sm-btn" data-act="read" data-i="' + sel + '">🔊 Read</button>';
       if (compact) h += '<button class="sm-btn" data-act="facts">' + (showFacts ? '➖ Less' : 'ℹ️ Facts') + '</button>';
@@ -921,7 +934,7 @@
         $('[data-act="beltout"]').disabled = sys.belt.slot >= SLOTS.length - 1;
       }
       // name
-      $$('.sm-namein').forEach(function (inp) { var k = inp.getAttribute('data-name'); if (document.activeElement !== inp) inp.value = sys[k]; });
+      $$('.sm-namein[data-name]').forEach(function (inp) { var k = inp.getAttribute('data-name'); if (document.activeElement !== inp) inp.value = sys[k]; });
       $('[data-act="myname"]').textContent = cleanText(captain + "'s Solar System", MAX_NAME);
       $$('.sm-lbl.sm-star').forEach(function (l) { l.textContent = '⭐ ' + sys.starName; });
     }
@@ -1107,6 +1120,10 @@
         case 'visit': visitPlanet(i); return;
         case 'read': readPlanet(i); return;
         case 'facts': showFacts = !showFacts; renderInfo(); return;
+        case 'names':
+          naming = !naming; renderInfo(); refreshUI();
+          if (naming) { var fi = infoEl.querySelector('.sm-rn'); if (fi) try { fi.focus(); } catch (err) { /* ignore */ } }
+          return;
         case 'beltin': moveBelt(-1); return;
         case 'beltout': moveBelt(1); return;
         case 'starlbl': setTab('star'); return;
@@ -1119,9 +1136,23 @@
     }
     function onInput(e) {
       var inp = e.target; if (!inp.classList || !inp.classList.contains('sm-namein')) return;
+      if (inp.classList.contains('sm-rn')) { renameFrom(inp); return; }
       var k = inp.getAttribute('data-name'), v = cleanInput(inp.value, k === 'name' ? MAX_NAME : 14);
       if (v !== inp.value) inp.value = v;
       if (cleanText(v, 30)) { sys[k] = cleanText(v, 30); changed(true); $('.sm-title').textContent = sys.name; $$('.sm-lbl.sm-star').forEach(function (l) { l.textContent = '⭐ ' + sys.starName; }); }
+    }
+    // Typing a name for a planet or one of its moons (only the names change, nothing else)
+    function renameFrom(inp) {
+      var p = sys.planets[sel]; if (!p) return;
+      var moon = inp.getAttribute('data-rn') === 'moon', max = moon ? 14 : 18, v = cleanInput(inp.value, max);
+      if (v !== inp.value) inp.value = v;
+      var name = cleanText(v, max); if (!name) return; // an empty box keeps the old name
+      if (moon) { var m = +inp.getAttribute('data-m'); if (!(m >= 0 && m < p.d.moons)) return; p.d.moonNames[m] = name; }
+      else p.d.name = name;
+      changed(true);
+      var h3 = infoEl.querySelector('h3'); if (h3) h3.textContent = sys.planets[sel].d.name;
+      var o = objs[sel]; if (o && o.lbl) o.lbl.textContent = sys.planets[sel].d.name;
+      var card = root.querySelector('.sm-card[data-i="' + sel + '"] .sm-cname'); if (card) card.textContent = sys.planets[sel].d.name;
     }
     function onKey(e) {
       if (editing || visiting) return;
